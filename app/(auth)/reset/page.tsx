@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+import { authCall } from "@/lib/api";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -17,17 +19,19 @@ export default function ResetPasswordPage() {
   const isMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
   const isMatch = newPassword.length > 0 && newPassword === confirmPassword;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isMatch) return;
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      await authCall("reset", { newPassword, confirmPassword });
       setSuccess(true);
-      setTimeout(() => {
-        router.push("/login");
-      }, 1500);
-    }, 700);
+      setTimeout(() => router.push("/login"), 1500);
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -65,9 +69,11 @@ export default function ResetPasswordPage() {
                   id="newPassword"
                   type={showNew ? "text" : "password"}
                   required
+                  minLength={8}
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new password"
+                  placeholder="At least 8 characters"
                   className="w-full bg-[#181A1F] border border-[#232630] text-gray-100 rounded-lg pl-3.5 pr-10 py-2.5 text-sm placeholder-gray-500 focus:outline-none focus:border-[#FFC800] focus:ring-1 focus:ring-[#FFC800] transition-colors"
                 />
                 <button

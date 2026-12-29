@@ -1,103 +1,129 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { ChevronDown } from "lucide-react";
-import { SubscriptionStatsCards } from "@/components/subscriptions/SubscriptionStatsCards";
-import { SubscriptionPlanBanners } from "@/components/subscriptions/SubscriptionPlanBanners";
-import { SubscriptionTable } from "@/components/subscriptions/SubscriptionTable";
-import { Pagination } from "@/components/ui/Pagination";
+import React, { useState } from "react";
+import { SubscriptionFormModal } from "@/components/pioneers/SubscriptionFormModal";
+import { StatCard } from "@/components/dashboard/StatCard";
 import {
-  MOCK_SUBSCRIPTIONS_DATA,
-  SUBSCRIPTION_STATS,
-} from "@/constants/subscriptionsData";
-import { SubscriptionRow } from "@/types/subscription";
+  Badge,
+  Button,
+  Card,
+  Column,
+  DataTable,
+  FilterSelect,
+  Loaded,
+  PageBar,
+  Person,
+  SearchBox,
+  StatusBadge,
+  ViewLink,
+} from "@/components/ui/kit";
+import { useApi, useDebounced, useList } from "@/lib/api";
+import { formatDate, formatMoney } from "@/lib/format";
+import type { SubscriptionRow, SubscriptionStats } from "@/types/api";
 
-const ITEMS_PER_PAGE = 5;
+const pioneerOf = (row: SubscriptionRow) => (typeof row.pioneer === "object" ? row.pioneer : null);
+
+const COLUMNS: Column<SubscriptionRow>[] = [
+  {
+    head: "Pioneer",
+    cell: (s) => <Person name={pioneerOf(s)?.name ?? "Removed Pioneer"} image={pioneerOf(s)?.image} />,
+  },
+  {
+    head: "Plan",
+    cell: (s) =>
+      s.plan === "annual" ? <Badge tone="gold">Annual</Badge> : <Badge tone="blue">Monthly</Badge>,
+  },
+  { head: "Amount", cell: (s) => formatMoney(s.amountCents), className: "text-[#FFC800] font-bold" },
+  { head: "Start date", cell: (s) => formatDate(s.startAt), className: "text-gray-400" },
+  { head: "Renewal date", cell: (s) => formatDate(s.renewAt), className: "text-gray-400" },
+  { head: "Status", cell: (s) => <StatusBadge status={s.status} /> },
+  {
+    head: "Actions",
+    cell: (s) => (pioneerOf(s) ? <ViewLink href={`/pioneers/${pioneerOf(s)!._id}`}>Manage</ViewLink> : "—"),
+  },
+];
 
 export default function SubscriptionsPage() {
-  const [subscriptions] = useState<SubscriptionRow[]>(MOCK_SUBSCRIPTIONS_DATA);
-  const [planFilter, setPlanFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [currentPage, setCurrentPage] = useState(1);
-
-  // Filter subscriptions
-  const filteredList = useMemo(() => {
-    return subscriptions.filter((item) => {
-      if (planFilter !== "ALL" && item.plan !== planFilter) {
-        return false;
-      }
-      if (statusFilter !== "ALL" && item.status !== statusFilter) {
-        return false;
-      }
-      return true;
-    });
-  }, [subscriptions, planFilter, statusFilter]);
-
-  // Pagination
-  const totalItems = filteredList.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-  const paginatedList = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredList.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredList, currentPage]);
-
+  const [search, setSearch] = useState("");
+  const [plan, setPlan] = useState("");
+  const [status, setStatus] = useState("");
+  const [adding, setAdding] = useState(false);
+  const stats = useApi<SubscriptionStats>("/admin/subscription/stats");
+  const list = useList<SubscriptionRow>("/admin/subscription", {
+    plan,
+    status,
+    searchTerm: useDebounced(search),
+  });
   return (
-    <div className="w-full space-y-5">
-      {/* 1. Top 5 Stats Cards */}
-      <SubscriptionStatsCards stats={SUBSCRIPTION_STATS} />
-
-      {/* 2. Middle 2 Plan Banners */}
-      <SubscriptionPlanBanners />
-
-      {/* 3. Filters Row */}
-      <div className="flex items-center gap-3">
-        {/* Plan Type Dropdown */}
-        <div className="relative">
-          <select
-            value={planFilter}
-            onChange={(e) => {
-              setPlanFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="appearance-none bg-[#121316] border border-[#1E2026] text-gray-300 rounded-lg pl-3.5 pr-8 py-2.5 text-xs focus:outline-none focus:border-[#FFC800] cursor-pointer hover:border-gray-600 transition-colors"
-          >
-            <option value="ALL">Plan Type</option>
-            <option value="Monthly">Monthly</option>
-            <option value="Annual">Annual</option>
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-
-        {/* Status Dropdown */}
-        <div className="relative">
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="appearance-none bg-[#121316] border border-[#1E2026] text-gray-300 rounded-lg pl-3.5 pr-8 py-2.5 text-xs focus:outline-none focus:border-[#FFC800] cursor-pointer hover:border-gray-600 transition-colors"
-          >
-            <option value="ALL">Status</option>
-            <option value="Active">Active</option>
-            <option value="Expired">Expired</option>
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-      </div>
-
-      {/* 4. Table */}
-      <SubscriptionTable subscriptions={paginatedList} />
-
-      {/* 5. Pagination */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={totalItems}
-        itemsPerPage={ITEMS_PER_PAGE}
-        onPageChange={setCurrentPage}
-        entityName="subscriptions"
-      />
+    <div className="w-full space-y-4">
+      <Loaded query={stats}>
+        {(s) => (
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+              <StatCard label="Active subscriptions" value={s.active} subtext="Running now" color="green" />
+              <StatCard label="Monthly plans" value={s.monthlyPlans} subtext="Active" />
+              <StatCard label="Annual plans" value={s.annualPlans} subtext="Active" />
+              <StatCard
+                label="Monthly revenue"
+                value={formatMoney(s.monthlyRevenueCents)}
+                subtext={`${formatMoney(s.prices.monthly)}/month each`}
+                color="yellow"
+              />
+              <StatCard
+                label="Annual revenue"
+                value={formatMoney(s.annualRevenueCents)}
+                subtext={`${formatMoney(s.prices.annual)}/year each`}
+                color="yellow"
+              />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(
+                [
+                  ["Monthly Plan", "Billed monthly. Cancel anytime.", `${formatMoney(s.prices.monthly)}/month`],
+                  ["Annual Plan", "Full refund within first 30 days.", `${formatMoney(s.prices.annual)}/year`],
+                ] as const
+              ).map(([name, text, price]) => (
+                <Card key={name}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">{name}</h3>
+                      <p className="text-xs text-gray-400 mt-0.5">{text}</p>
+                    </div>
+                    <p className="text-lg font-bold text-[#FFC800]">{price}</p>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
+      </Loaded>
+      <PageBar>
+        <SearchBox value={search} onChange={setSearch} placeholder="Search pioneers..." />
+        <FilterSelect
+          label="Plan Type"
+          value={plan}
+          onChange={setPlan}
+          options={[
+            ["monthly", "Monthly"],
+            ["annual", "Annual"],
+          ]}
+        />
+        <FilterSelect
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            ["active", "Active"],
+            ["expired", "Expired"],
+            ["cancelled", "Cancelled"],
+          ]}
+        />
+        <Button kind="primary" className="ml-auto" onClick={() => setAdding(true)}>
+          Add Subscription
+        </Button>
+      </PageBar>
+      <DataTable list={list} columns={COLUMNS} entity="subscriptions" />
+      {adding && <SubscriptionFormModal onClose={() => setAdding(false)} />}
     </div>
   );
 }

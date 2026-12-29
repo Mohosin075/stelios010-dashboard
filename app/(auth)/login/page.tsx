@@ -3,24 +3,27 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { authCall } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("admin@genb.com");
-  const [password, setPassword] = useState("password123");
+  const [error, setError] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    // Demo login redirect to /dashboard
-    setTimeout(() => {
-      if (typeof window !== "undefined") {
-        localStorage.setItem("token", "demo-token");
-      }
-      router.push("/dashboard");
-    }, 700);
+    setError("");
+    try {
+      await authCall("login", { email, password, remember: rememberMe });
+      router.replace("/dashboard");
+    } catch (problem) {
+      setError((problem as Error).message);
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -54,6 +57,7 @@ export default function LoginPage() {
             </label>
             <input
               id="email"
+              autoComplete="username"
               type="email"
               required
               value={email}
@@ -81,6 +85,7 @@ export default function LoginPage() {
             </div>
             <input
               id="password"
+              autoComplete="current-password"
               type="password"
               required
               value={password}
@@ -106,6 +111,12 @@ export default function LoginPage() {
               Remember me
             </label>
           </div>
+
+          {error && (
+            <p role="alert" className="text-xs text-red-400">
+              {error}
+            </p>
+          )}
 
           {/* Submit Button */}
           <div className="pt-2">

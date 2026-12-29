@@ -1,270 +1,176 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { MOCK_USERS_DATA } from "@/constants/usersData";
-import { SuspendUserModal } from "@/components/users/SuspendUserModal";
-import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import React, { useState } from "react";
+import { useParams } from "next/navigation";
+import { UserEditModal } from "@/components/users/UserEditModal";
+import {
+  Avatar,
+  BackLink,
+  Button,
+  Card,
+  ConfirmModal,
+  Info,
+  Loaded,
+  StatusBadge,
+  TypeBadge,
+} from "@/components/ui/kit";
+import { api, useAction, useApi } from "@/lib/api";
+import { capitalize, categoryLabel, countryName, formatDate, formatDateTime } from "@/lib/format";
+import type { UserDetail } from "@/types/api";
 
 export default function UserDetailsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const userId = params?.id as string;
-
-  // Find user or default to Marcus Chen (first user)
-  const baseUser = useMemo(() => {
-    return MOCK_USERS_DATA.find((u) => u.id === userId) || MOCK_USERS_DATA[0];
-  }, [userId]);
-
-  const [user, setUser] = useState(baseUser);
-  const [isSuspendModalOpen, setIsSuspendModalOpen] = useState(false);
-
-  const handleConfirmSuspend = (reason: string) => {
-    setUser((prev) => ({
-      ...prev,
-      accountStatus: "Suspended",
-    }));
-    toast.error(`Account for ${user.name} suspended: "${reason}"`);
-  };
-
-  const handleReactivate = () => {
-    setUser((prev) => ({
-      ...prev,
-      accountStatus: "Active",
-    }));
-    toast.success(`Account for ${user.name} has been reactivated`);
-  };
-
-  const products = user.bionicProducts || [];
-  const indicators = user.masterIndicators || {
-    originOfAmputation: "Traumatic",
-    anatomicalBaseline: "Transradial",
-  };
+  const { id } = useParams<{ id: string }>();
+  const query = useApi<UserDetail>(`/admin/user/${id}`);
+  const { busy, run } = useAction();
+  const [dialog, setDialog] = useState<"edit" | "suspend" | null>(null);
 
   return (
     <div className="w-full space-y-5">
-      {/* Back Button */}
-      <div>
-        <Link
-          href="/users"
-          className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer group"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
-          <span>Back to Users</span>
-        </Link>
-      </div>
-
-      {/* 1. Header Profile Card */}
-      <div className="card-depth rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 overflow-hidden">
-        <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
-        <div className="flex items-center gap-4">
-          <div
-            className={cn(
-              "w-14 h-14 rounded-2xl flex items-center justify-center font-bold text-lg shrink-0 select-none",
-              user.isYellowAvatar
-                ? "bg-[#FFC800]/15 text-[#FFC800] border border-[#FFC800]/30 shadow-[0_0_12px_rgba(255,200,0,0.15)]"
-                : "bg-[#1C1E26] text-gray-200 border border-white/[0.08]"
-            )}
-          >
-            {user.initials}
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-white tracking-tight">
-              {user.name}
-            </h2>
-            <p className="text-xs text-gray-400 mt-0.5">{user.email}</p>
-            <div className="flex flex-wrap items-center gap-2 mt-2.5">
-              {/* Profile Type */}
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-[#0D261E] text-[#10B981] border border-[#10B981]/30">
-                {user.profileType}
-              </span>
-
-              {/* Status */}
-              <span
-                className={cn(
-                  "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium",
-                  user.accountStatus === "Active"
-                    ? "bg-[#0D261E] text-[#10B981] border border-[#10B981]/30"
-                    : "bg-red-950/40 text-[#EF4444] border border-red-800/40"
-                )}
-              >
-                {user.accountStatus}
-              </span>
-
-              {/* Verification */}
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-[#0D261E] text-[#10B981] border border-[#10B981]/30">
-                {user.verificationStatus}
-              </span>
-
-              {/* Joined */}
-              <span className="text-xs text-gray-500 ml-1">
-                Joined {user.joinedDate}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Suspend or Reactivate button */}
-        <div>
-          {user.accountStatus === "Active" ? (
-            <button
-              type="button"
-              onClick={() => setIsSuspendModalOpen(true)}
-              className="border border-red-500/30 text-red-400 hover:bg-red-500/10 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
-            >
-              Suspend Account
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleReactivate}
-              className="border border-green-500/30 text-[#10B981] hover:bg-green-500/10 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
-            >
-              Reactivate Account
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. Main Two Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {/* Left Column: Personal Information */}
-        <div className="card-depth rounded-2xl p-6 space-y-4 overflow-hidden">
-          <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
-          <h3 className="text-sm font-semibold text-white tracking-wide">
-            Personal Information
-          </h3>
-
-          <div className="space-y-4 pt-1">
-            <div>
-              <span className="text-xs text-gray-500 font-medium">Full Name</span>
-              <p className="text-sm font-medium text-gray-200 mt-0.5">
-                {user.name}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-xs text-gray-500 font-medium">Age</span>
-              <p className="text-sm font-medium text-gray-200 mt-0.5">
-                {user.age || 34}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-xs text-gray-500 font-medium">Country</span>
-              <p className="text-sm font-medium text-gray-200 mt-0.5">
-                {user.country || "United States"}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-xs text-gray-500 font-medium">Region</span>
-              <p className="text-sm font-medium text-gray-200 mt-0.5">
-                {user.region || "California"}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-xs text-gray-500 font-medium">City</span>
-              <p className="text-sm font-medium text-gray-200 mt-0.5">
-                {user.city || "San Francisco"}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-xs text-gray-500 font-medium">Bio</span>
-              <p className="text-sm font-medium text-gray-200 mt-0.5 leading-relaxed">
-                {user.bio || "Upper limb amputee. Passionate about bionic technology."}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Bionic Products & Master Indicators */}
-        <div className="space-y-4">
-          {/* Bionic Products Card */}
-          <div className="card-depth rounded-2xl p-6 space-y-3 overflow-hidden">
-            <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
-            <h3 className="text-sm font-semibold text-white tracking-wide">
-              Bionic Products ({products.length})
-            </h3>
-
-            {products.length === 0 ? (
-              <p className="text-xs text-gray-500 py-3">
-                No bionic products currently registered for this user.
-              </p>
-            ) : (
-              <div className="space-y-2.5 pt-1">
-                {products.map((prod) => (
-                  <div
-                    key={prod.id}
-                    className="bg-[#0D0E12]/80 border border-white/[0.06] rounded-xl p-4 flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-white">
-                        {prod.name}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {prod.brand} · {prod.category}
-                      </p>
-                    </div>
-
-                    <span
-                      className={cn(
-                        "text-xs px-2.5 py-0.5 rounded-md font-medium",
-                        prod.status === "Verified"
-                          ? "bg-[#0D261E] text-[#10B981] border border-[#10B981]/30"
-                          : "bg-[#28220F] text-[#FACC15] border border-[#FACC15]/30"
-                      )}
-                    >
-                      {prod.status}
-                    </span>
+      <BackLink href="/users">Back to Users</BackLink>
+      <Loaded query={query}>
+        {(user) => (
+          <>
+            <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <Avatar name={user.name} image={user.image} size="lg" />
+                <div>
+                  <h2 className="text-xl font-bold text-white tracking-tight">{user.name}</h2>
+                  <p className="text-xs text-gray-400 mt-0.5">{user.email}</p>
+                  <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                    <TypeBadge type={user.accountType} />
+                    <StatusBadge status={user.status} />
+                    <StatusBadge status={user.verification} />
+                    <span className="text-xs text-gray-500">Joined {formatDate(user.createdAt)}</span>
                   </div>
-                ))}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={() => setDialog("edit")}>Edit</Button>
+                {user.status === "active" ? (
+                  <Button kind="danger" onClick={() => setDialog("suspend")}>
+                    Suspend Account
+                  </Button>
+                ) : (
+                  <Button
+                    kind="success"
+                    disabled={busy}
+                    onClick={() =>
+                      run(() => api.post(`/admin/user/${id}/reactivate`), "Account reactivated")
+                    }
+                  >
+                    Reactivate Account
+                  </Button>
+                )}
+              </div>
+            </Card>
+
+            {user.suspension && (
+              <div className="border border-red-500/20 bg-red-500/10 rounded-xl p-5 space-y-1.5">
+                <h3 className="text-sm font-bold text-red-400">
+                  Suspended on {formatDate(user.suspension.at)}
+                </h3>
+                <p className="text-xs text-gray-300">{user.suspension.reason}</p>
               </div>
             )}
-          </div>
 
-          {/* Master Indicators Card */}
-          <div className="card-depth rounded-2xl p-6 overflow-hidden">
-            <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
-            <h3 className="text-sm font-semibold text-white tracking-wide mb-3">
-              Master Indicators
-            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <Card title="Personal Information">
+                <Info label="Full Name">{user.name}</Info>
+                <Info label="Age">{user.age}</Info>
+                <Info label="Country">{countryName(user.country)}</Info>
+                <Info label="Region">{user.state}</Info>
+                <Info label="City">{user.city}</Info>
+                <Info label="Bio">{user.bio}</Info>
+              </Card>
 
-            <div className="divide-y divide-white/[0.04]">
-              <div className="flex items-center justify-between py-3 text-xs">
-                <span className="text-gray-500 font-medium">
-                  Origin of Amputation
-                </span>
-                <span className="text-gray-200 font-semibold">
-                  {indicators.originOfAmputation}
-                </span>
-              </div>
+              <div className="space-y-4">
+                <Card title={`Bionic Products (${user.devices.length})`}>
+                  {user.devices.length === 0 && (
+                    <p className="text-xs text-gray-500">
+                      {user.interestedIn.length
+                        ? `Looking for: ${user.interestedIn.map(capitalize).join(", ")}`
+                        : "No bionic products added yet."}
+                    </p>
+                  )}
+                  {user.devices.map((device) => (
+                    <div
+                      key={device._id}
+                      className="bg-[#0D0E12]/80 border border-white/[0.06] rounded-xl p-4 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-white">
+                          {device.product?.name ?? "Removed product"}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          {[
+                            device.product?.pioneer?.name ?? device.product?.manufacturerName,
+                            categoryLabel(device.product?.category),
+                            device.variant,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        status={device.verification === "none" ? "unverified" : device.verification}
+                        label={device.verification === "rejected" ? "Unsuccessful" : undefined}
+                      />
+                    </div>
+                  ))}
+                </Card>
 
-              <div className="flex items-center justify-between py-3 text-xs">
-                <span className="text-gray-500 font-medium">
-                  Anatomical Baseline
-                </span>
-                <span className="text-gray-200 font-semibold">
-                  {indicators.anatomicalBaseline}
-                </span>
+                <Card title="Activity">
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    {[
+                      [user.postCount, "Posts"],
+                      [user.synapsesCount, "Synapses"],
+                      [user.syncsCount, "Syncs"],
+                    ].map(([count, label]) => (
+                      <div key={label} className="bg-[#0D0E12]/80 border border-white/[0.06] rounded-xl p-4">
+                        <p className="text-xl font-bold text-[#FFC800]">{count}</p>
+                        <p className="text-xs text-gray-400 mt-1">{label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+
+                {user.history.length > 0 && (
+                  <Card title="Admin History">
+                    <ul className="divide-y divide-white/[0.04]">
+                      {user.history.map((item) => (
+                        <li key={item._id} className="py-2.5 text-xs">
+                          <p className="text-gray-200 font-medium">
+                            {capitalize(item.action)} by {item.admin?.name ?? "a former admin"}
+                            <span className="text-gray-500 font-normal ml-2">
+                              {formatDateTime(item.createdAt)}
+                            </span>
+                          </p>
+                          {item.reason && <p className="text-gray-400 mt-0.5">{item.reason}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
               </div>
             </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Suspend Account Confirmation Modal */}
-      <SuspendUserModal
-        isOpen={isSuspendModalOpen}
-        userName={user.name}
-        onClose={() => setIsSuspendModalOpen(false)}
-        onConfirmSuspend={handleConfirmSuspend}
-      />
+            {dialog === "edit" && <UserEditModal id={id} onClose={() => setDialog(null)} />}
+            {dialog === "suspend" && (
+              <ConfirmModal
+                title="Suspend Account"
+                text={`${user.name} will be signed out at once and can't sign in until reactivated. Their profile and posts are hidden from other members.`}
+                reason="Reason for suspension"
+                submit="Suspend Account"
+                busy={busy}
+                onClose={() => setDialog(null)}
+                onConfirm={(reason) =>
+                  run(() => api.post(`/admin/user/${id}/suspend`, { reason }), "Account suspended")
+                }
+              />
+            )}
+          </>
+        )}
+      </Loaded>
     </div>
   );
 }

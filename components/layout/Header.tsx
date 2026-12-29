@@ -1,20 +1,21 @@
 import React, { memo } from "react";
 import Link from "next/link";
 import { Bell, Menu } from "lucide-react";
+import { Avatar } from "@/components/ui/kit";
 import { cn } from "@/lib/utils";
 
 interface HeaderProps {
   title: string;
-  notificationCount?: number;
-  userInitial?: string;
+  pendingCount?: number;
+  admin?: { name: string; image?: string };
   onOpenMobileMenu: () => void;
   className?: string;
 }
 
 export const Header = memo(function Header({
   title,
-  notificationCount = 3,
-  userInitial = "A",
+  pendingCount = 0,
+  admin,
   onOpenMobileMenu,
   className,
 }: HeaderProps) {
@@ -40,16 +41,16 @@ export const Header = memo(function Header({
       </div>
 
       <div className="flex items-center gap-4">
-        {/* Notification Bell with Badge */}
+        {/* What is waiting for an admin; the dashboard lists it */}
         <Link
-          href="/notifications"
+          href="/dashboard"
           className="relative cursor-pointer p-2 text-gray-400 hover:text-white hover:bg-white/[0.04] rounded-lg transition-all active:scale-95"
-          aria-label={`${notificationCount} new notifications`}
+          aria-label={`${pendingCount} items waiting for review`}
         >
           <Bell className="w-4.5 h-4.5" />
-          {notificationCount > 0 && (
-            <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#FFC800] text-black text-[10px] font-black flex items-center justify-center shadow-[0_0_8px_rgba(255,200,0,0.5)]">
-              {notificationCount}
+          {pendingCount > 0 && (
+            <span className="absolute top-0.5 right-0 min-w-4 h-4 px-1 rounded-full bg-[#FFC800] text-black text-[10px] font-black flex items-center justify-center shadow-[0_0_8px_rgba(255,200,0,0.5)]">
+              {pendingCount > 99 ? "99+" : pendingCount}
             </span>
           )}
         </Link>
@@ -57,9 +58,9 @@ export const Header = memo(function Header({
         {/* User Profile Avatar */}
         <Link
           href="/profile"
-          className="w-8 h-8 rounded-full bg-[#181A20] hover:bg-[#20222A] hover:border-[#FFC800]/40 text-gray-200 border border-white/10 flex items-center justify-center font-semibold text-xs select-none cursor-pointer transition-all hover:scale-105 active:scale-95 shadow-sm"
+          aria-label="Admin profile"
         >
-          {userInitial}
+          <Avatar name={admin?.name ?? "Admin"} image={admin?.image} />
         </Link>
       </div>
     </header>

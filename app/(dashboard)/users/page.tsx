@@ -1,158 +1,96 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
-import { UserTable } from "@/components/users/UserTable";
-import { UserFilters } from "@/components/users/UserFilters";
-import { Pagination } from "@/components/ui/Pagination";
-import { ViewUserModal } from "@/components/users/ViewUserModal";
-import { ManageUserModal } from "@/components/users/ManageUserModal";
-import { MOCK_USERS_DATA } from "@/constants/usersData";
-import { UserTabFilter, UserItem } from "@/types/user";
-import { toast } from "sonner";
+import React, { useState } from "react";
+import { UserEditModal } from "@/components/users/UserEditModal";
+import {
+  Button,
+  Column,
+  DataTable,
+  FilterSelect,
+  PageBar,
+  Person,
+  SearchBox,
+  StatusBadge,
+  Tabs,
+  TypeBadge,
+  ViewLink,
+} from "@/components/ui/kit";
+import { useDebounced, useList } from "@/lib/api";
+import { capitalize, formatDate, placeOf } from "@/lib/format";
+import type { UserRow } from "@/types/api";
 
-const ITEMS_PER_PAGE = 6;
+const TABS = [
+  { value: "", label: "All Users" },
+  { value: "active", label: "Active Users" },
+  { value: "future", label: "Future Users" },
+] as const;
+
+const bionicOf = (user: UserRow) => {
+  if (user.deviceCount) return `${user.deviceCount} product${user.deviceCount === 1 ? "" : "s"}`;
+  return user.interestedIn?.length ? `Looking for: ${user.interestedIn.map(capitalize).join(", ")}` : "—";
+};
 
 export default function UsersPage() {
-  const [usersList, setUsersList] = useState<UserItem[]>(MOCK_USERS_DATA);
-  const [activeTab, setActiveTab] = useState<UserTabFilter>("All Users");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [accountStatusFilter, setAccountStatusFilter] = useState("All");
-  const [verificationFilter, setVerificationFilter] = useState("All");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [accountType, setAccountType] = useState<(typeof TABS)[number]["value"]>("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [verification, setVerification] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const list = useList<UserRow>("/admin/user", {
+    accountType,
+    status,
+    verification,
+    searchTerm: useDebounced(search),
+  });
 
-  // Modal states
-  const [viewingUser, setViewingUser] = useState<UserItem | null>(null);
-  const [managingUser, setManagingUser] = useState<UserItem | null>(null);
-
-  // Filter users based on tabs and dropdown filters
-  const filteredUsers = useMemo(() => {
-    return usersList.filter((user) => {
-      // Tab filter
-      if (activeTab === "Active Users" && user.profileType !== "Active User") {
-        return false;
-      }
-      if (activeTab === "Future Users" && user.profileType !== "Future User") {
-        return false;
-      }
-
-      // Search query filter (name or email or location)
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesName = user.name.toLowerCase().includes(query);
-        const matchesEmail = user.email.toLowerCase().includes(query);
-        const matchesLocation = user.location.toLowerCase().includes(query);
-        if (!matchesName && !matchesEmail && !matchesLocation) return false;
-      }
-
-      // Account Status filter
-      if (accountStatusFilter !== "All" && user.accountStatus !== accountStatusFilter) {
-        return false;
-      }
-
-      // Verification Status filter
-      if (verificationFilter !== "All" && user.verificationStatus !== verificationFilter) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [usersList, activeTab, searchQuery, accountStatusFilter, verificationFilter]);
-
-  // Pagination calculation
-  const totalItems = filteredUsers.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-
-  // Current page users slice
-  const paginatedUsers = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredUsers.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredUsers, currentPage]);
-
-  const handleTabChange = useCallback((tab: UserTabFilter) => {
-    setActiveTab(tab);
-    setCurrentPage(1);
-  }, []);
-
-  const handleSearchChange = useCallback((query: string) => {
-    setSearchQuery(query);
-    setCurrentPage(1);
-  }, []);
-
-  const handleAccountStatusChange = useCallback((status: string) => {
-    setAccountStatusFilter(status);
-    setCurrentPage(1);
-  }, []);
-
-  const handleVerificationChange = useCallback((status: string) => {
-    setVerificationFilter(status);
-    setCurrentPage(1);
-  }, []);
-
-  const handleViewUser = useCallback((user: UserItem) => {
-    setViewingUser(user);
-  }, []);
-
-  const handleManageUser = useCallback((user: UserItem) => {
-    setManagingUser(user);
-  }, []);
-
-  const handleSaveUser = useCallback((updatedUser: UserItem) => {
-    setUsersList((prev) =>
-      prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
-    );
-    toast.success(`Updated settings for ${updatedUser.name}`);
-  }, []);
-
-  const handlePageChange = useCallback((page: number) => {
-    setCurrentPage(page);
-  }, []);
+  const columns: Column<UserRow>[] = [
+    { head: "User", cell: (u) => <Person name={u.name} detail={u.email} image={u.image} /> },
+    { head: "Profile type", cell: (u) => <TypeBadge type={u.accountType} /> },
+    { head: "Location", cell: placeOf },
+    { head: "Bionic / Looking for", cell: bionicOf },
+    { head: "Verification", cell: (u) => <StatusBadge status={u.verification} /> },
+    { head: "Joined", cell: (u) => formatDate(u.createdAt), className: "text-gray-400" },
+    { head: "Status", cell: (u) => <StatusBadge status={u.status} /> },
+    {
+      head: "Actions",
+      cell: (u) => (
+        <div className="flex items-center gap-3">
+          <ViewLink href={`/users/${u._id}`} />
+          <Button small onClick={() => setEditing(u._id)}>
+            Manage
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="w-full space-y-4">
-      {/* 1. Header Filters (Tabs + Search + Selects) */}
-      <UserFilters
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearchChange}
-        accountStatusFilter={accountStatusFilter}
-        onAccountStatusChange={handleAccountStatusChange}
-        verificationFilter={verificationFilter}
-        onVerificationChange={handleVerificationChange}
-      />
-
-      {/* 2. User Data Table */}
-      <UserTable
-        users={paginatedUsers}
-        onViewUser={handleViewUser}
-        onManageUser={handleManageUser}
-      />
-
-      {/* 3. Reusable Pagination Component */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={totalItems}
-        itemsPerPage={ITEMS_PER_PAGE}
-        onPageChange={handlePageChange}
-        entityName="users"
-      />
-
-      {/* 4. Real Interactive View User Modal */}
-      <ViewUserModal
-        user={viewingUser}
-        isOpen={Boolean(viewingUser)}
-        onClose={() => setViewingUser(null)}
-        onOpenManage={handleManageUser}
-      />
-
-      {/* 5. Real Interactive Manage User Modal */}
-      <ManageUserModal
-        user={managingUser}
-        isOpen={Boolean(managingUser)}
-        onClose={() => setManagingUser(null)}
-        onSave={handleSaveUser}
-      />
+      <Tabs tabs={TABS} value={accountType} onChange={setAccountType} />
+      <PageBar>
+        <SearchBox value={search} onChange={setSearch} placeholder="Search users..." />
+        <FilterSelect
+          label="Account Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            ["active", "Active"],
+            ["suspended", "Suspended"],
+          ]}
+        />
+        <FilterSelect
+          label="Verification Status"
+          value={verification}
+          onChange={setVerification}
+          options={[
+            ["verified", "Verified"],
+            ["pending", "Pending"],
+            ["unverified", "Unverified"],
+          ]}
+        />
+      </PageBar>
+      <DataTable list={list} columns={columns} entity="users" />
+      {editing && <UserEditModal id={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

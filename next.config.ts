@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // the repo sits inside another one; without this the wrong root is used
+  turbopack: { root: __dirname },
   images: {
     remotePatterns: [
       {

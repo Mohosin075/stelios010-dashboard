@@ -1,93 +1,102 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { Pagination } from "@/components/ui/Pagination";
-import { MOCK_NOTIFICATIONS_DATA } from "@/constants/notificationsData";
-import { NotificationItem } from "@/types/notification";
+import React, { useState } from "react";
+import {
+  Button,
+  Column,
+  ConfirmModal,
+  DataTable,
+  Field,
+  FormModal,
+  StatusBadge,
+  toInstant,
+} from "@/components/ui/kit";
+import { api, useAction, useList } from "@/lib/api";
+import { AUDIENCES, formatDateTime } from "@/lib/format";
+import type { Broadcast } from "@/types/api";
 
-const ITEMS_PER_PAGE = 5;
+function SendModal({ onClose }: { onClose: () => void }) {
+  const { busy, run } = useAction();
+  return (
+    <FormModal
+      title="New Notification"
+      submit="Send"
+      busy={busy}
+      onClose={onClose}
+      onSubmit={({ sendAt, ...values }) =>
+        run(
+          () => api.post("/admin/broadcast", { ...values, sendAt: toInstant(sendAt) }),
+          sendAt ? "Notification scheduled" : "Notification is being sent",
+        )
+      }
+    >
+      <Field label="Title" name="title" required minLength={3} maxLength={100} />
+      <Field label="Message" name="body" required rows={4} minLength={3} maxLength={500} />
+      <Field label="Audience" name="audience" options={Object.entries(AUDIENCES)} />
+      <Field
+        label="Send At"
+        name="sendAt"
+        type="datetime-local"
+        hint="Empty: right now, and it can't be taken back. Members who turned updates off don't get it."
+      />
+    </FormModal>
+  );
+}
 
 export default function NotificationsPage() {
-  const [notifications] = useState<NotificationItem[]>(MOCK_NOTIFICATIONS_DATA);
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const totalItems = notifications.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-  const paginatedList = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return notifications.slice(start, start + ITEMS_PER_PAGE);
-  }, [notifications, currentPage]);
-
+  const list = useList<Broadcast>("/admin/broadcast");
+  const [creating, setCreating] = useState(false);
+  const [cancelling, setCancelling] = useState<Broadcast | null>(null);
+  const { busy, run } = useAction();
+  const columns: Column<Broadcast>[] = [
+    {
+      head: "Title",
+      cell: (n) => (
+        <div className="max-w-md">
+          <p className="font-semibold text-white truncate">{n.title}</p>
+          <p className="text-[11px] text-gray-500 truncate mt-0.5">{n.body}</p>
+        </div>
+      ),
+    },
+    { head: "Audience", cell: (n) => AUDIENCES[n.audience] },
+    { head: "Date", cell: (n) => formatDateTime(n.sendAt), className: "text-gray-400" },
+    {
+      head: "Received by",
+      cell: (n) => (n.status === "scheduled" ? "—" : n.recipientCount.toLocaleString()),
+    },
+    { head: "Status", cell: (n) => <StatusBadge status={n.status} /> },
+    {
+      head: "Actions",
+      cell: (n) =>
+        n.status === "scheduled" ? (
+          <Button small kind="danger" onClick={() => setCancelling(n)}>
+            Cancel
+          </Button>
+        ) : (
+          "—"
+        ),
+    },
+  ];
   return (
     <div className="w-full space-y-4">
-      {/* Notifications Table */}
-      <div className="table-depth">
-        <table className="w-full text-left text-xs whitespace-nowrap">
-          <thead>
-            <tr className="border-b border-white/[0.06] bg-white/[0.02] text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-              <th className="py-3.5 px-5">TITLE</th>
-              <th className="py-3.5 px-4">AUDIENCE</th>
-              <th className="py-3.5 px-4">DATE</th>
-              <th className="py-3.5 px-5 text-left">STATUS</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/[0.04]">
-            {paginatedList.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="py-8 text-center text-gray-500">
-                  No notifications found.
-                </td>
-              </tr>
-            ) : (
-              paginatedList.map((notif) => (
-                <tr
-                  key={notif.id}
-                  className="hover:bg-white/[0.025] transition-colors duration-150"
-                >
-                  {/* Title & Description */}
-                  <td className="py-3.5 px-5 max-w-md">
-                    <p className="font-semibold text-white tracking-tight">
-                      {notif.title}
-                    </p>
-                    <p className="text-[11px] text-gray-500 truncate mt-0.5">
-                      {notif.description}
-                    </p>
-                  </td>
-
-                  {/* Audience */}
-                  <td className="py-3.5 px-4 text-gray-300">{notif.audience}</td>
-
-                  {/* Date */}
-                  <td className="py-3.5 px-4 text-gray-400">{notif.date}</td>
-
-                  {/* Status */}
-                  <td className="py-3.5 px-5">
-                    {notif.status === "Sent" ? (
-                      <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[11px] font-medium bg-[#0D261E] text-[#10B981] border border-[#10B981]/20">
-                        Sent
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-3 py-0.5 rounded-full text-[11px] font-medium bg-[#28220F] text-[#FACC15] border border-[#FACC15]/20">
-                        Scheduled
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+      <div className="flex justify-end gap-3">
+        <Button onClick={list.reload}>Refresh</Button>
+        <Button kind="primary" onClick={() => setCreating(true)}>
+          New Notification
+        </Button>
       </div>
-
-      {/* Pagination */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={totalItems}
-        itemsPerPage={ITEMS_PER_PAGE}
-        onPageChange={setCurrentPage}
-        entityName="notifications"
-      />
+      <DataTable list={list} columns={columns} entity="notifications" />
+      {creating && <SendModal onClose={() => setCreating(false)} />}
+      {cancelling && (
+        <ConfirmModal
+          title="Cancel Notification"
+          text={`"${cancelling.title}" will not be sent and is removed from this list.`}
+          submit="Cancel Notification"
+          busy={busy}
+          onClose={() => setCancelling(null)}
+          onConfirm={() => run(() => api.delete(`/admin/broadcast/${cancelling._id}`), "Notification cancelled")}
+        />
+      )}
     </div>
   );
 }

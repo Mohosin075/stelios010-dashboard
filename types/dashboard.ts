@@ -24,7 +24,7 @@ export interface RecentActivityItem {
   title: string;
   subtitle: string;
   timestamp: string;
-  type: "verification" | "contact" | "subscription" | "report" | "pioneer";
+  type: "verification" | "contact" | "subscription" | "report" | "pioneer" | "user";
 }
 
 export interface GenbDashboardStats {

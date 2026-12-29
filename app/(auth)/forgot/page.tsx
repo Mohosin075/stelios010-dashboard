@@ -3,19 +3,27 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+import { authCall } from "@/lib/api";
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("admin@genb.com");
+  const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      await authCall("forgot", { email });
+      // the next page needs it to check the code
+      sessionStorage.setItem("reset-email", email);
       setSent(true);
-    }, 700);
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -32,7 +40,7 @@ export default function ForgotPasswordPage() {
           Reset Password
         </h1>
         <p className="text-xs sm:text-sm text-gray-400 mt-1">
-          Enter your email to receive recovery instructions
+          Enter your email to receive a reset code
         </p>
       </div>
 
@@ -67,10 +75,10 @@ export default function ForgotPasswordPage() {
                 {isLoading ? (
                   <>
                     <span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                    Sending Link…
+                    Sending Code…
                   </>
                 ) : (
-                  "Send Reset Link"
+                  "Send Reset Code"
                 )}
               </button>
             </div>
@@ -81,9 +89,9 @@ export default function ForgotPasswordPage() {
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Reset Link Sent</h2>
+              <h2 className="text-base font-bold text-white">Check your email</h2>
               <p className="text-xs text-gray-400 mt-1">
-                We sent instructions to <span className="text-gray-200">{email}</span>
+                If an account exists, a 6-digit code was sent to <span className="text-gray-200">{email}</span>
               </p>
             </div>
             <Link

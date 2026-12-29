@@ -6,6 +6,7 @@ import {
   Sparkles,
   AlertCircle,
   Gem,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +34,10 @@ const activityConfig: Record<
   report: {
     icon: AlertCircle,
     badgeClass: "bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/25 shadow-[0_0_8px_rgba(248,113,113,0.12)]",
+  },
+  user: {
+    icon: UserPlus,
+    badgeClass: "bg-[#34D399]/10 text-[#34D399] border border-[#34D399]/25",
   },
   pioneer: {
     icon: Gem,

@@ -8,6 +8,7 @@ import {
   PieChart,
   BarChart3,
   MessageSquare,
+  FileText,
   Flag,
   Headphones,
   Bell,
@@ -47,6 +48,7 @@ export const DASHBOARD_NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { label: "Polls", href: "/polls", icon: BarChart3 },
       { label: "Community", href: "/community", icon: MessageSquare },
+      { label: "Content", href: "/content", icon: FileText },
       { label: "Reports", href: "/reports", icon: Flag },
       { label: "Contact GENB", href: "/contact-genb", icon: Headphones },
     ],

@@ -4,6 +4,8 @@ import React, { useState, useRef, KeyboardEvent, ClipboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
+import { authCall } from "@/lib/api";
 
 const OTP_LENGTH = 6;
 
@@ -43,24 +45,43 @@ export default function OTPPage() {
     inputRefs.current[nextEmpty]?.focus();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (otp.join("").length < OTP_LENGTH) return;
-    setIsLoading(true);
-    setTimeout(() => {
-      router.push("/reset");
-    }, 700);
+  // asked for on the page before this one
+  const emailOrLeave = () => {
+    const email = sessionStorage.getItem("reset-email");
+    if (!email) router.replace("/forgot");
+    return email;
   };
 
-  const handleResend = () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = emailOrLeave();
+    if (!email || otp.join("").length < OTP_LENGTH) return;
+    setIsLoading(true);
+    try {
+      await authCall("verify", { email, code: otp.join("") });
+      sessionStorage.removeItem("reset-email");
+      router.push("/reset");
+    } catch (error) {
+      toast.error((error as Error).message);
+      setIsLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    const email = emailOrLeave();
+    if (!email) return;
     setIsResending(true);
-    setTimeout(() => {
-      setIsResending(false);
+    try {
+      await authCall("forgot", { email });
       setResent(true);
       setOtp(Array(OTP_LENGTH).fill(""));
       inputRefs.current[0]?.focus();
       setTimeout(() => setResent(false), 3000);
-    }, 1000);
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setIsResending(false);
+    }
   };
 
   const isComplete = otp.join("").length === OTP_LENGTH;
@@ -96,6 +117,7 @@ export default function OTPPage() {
                 }}
                 type="text"
                 inputMode="numeric"
+                aria-label={`Digit ${i + 1}`}
                 maxLength={1}
                 value={digit}
                 onChange={(e) => handleChange(i, e.target.value)}

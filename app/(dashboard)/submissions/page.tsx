@@ -1,77 +1,78 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { SubmissionTabs } from "@/components/submissions/SubmissionTabs";
-import { PioneerSubmissionsTable } from "@/components/submissions/PioneerSubmissionsTable";
-import { ProductSubmissionsTable } from "@/components/submissions/ProductSubmissionsTable";
-import { Pagination } from "@/components/ui/Pagination";
-import {
-  MOCK_PIONEER_SUBMISSIONS,
-  MOCK_PRODUCT_SUBMISSIONS,
-} from "@/constants/submissionsData";
-import { SubmissionTab } from "@/types/submission";
+import React, { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Column, DataTable, StatusBadge, Tabs, ViewLink } from "@/components/ui/kit";
+import { useCount, useList } from "@/lib/api";
+import { formatDate } from "@/lib/format";
+import type { PioneerRow, ProductRow } from "@/types/api";
 
-const ITEMS_PER_PAGE = 5;
+const review = (kind: string, row: { _id: string; status: string }) => (
+  <ViewLink href={`/submissions/${row._id}?type=${kind}`}>
+    {row.status === "pending" ? "Review" : "View"}
+  </ViewLink>
+);
 
-export default function SubmissionsPage() {
-  const [activeTab, setActiveTab] = useState<SubmissionTab>("Missing Pioneers");
-  const [currentPage, setCurrentPage] = useState(1);
+const PIONEERS: Column<PioneerRow>[] = [
+  { head: "Pioneer name", cell: (p) => p.name, className: "font-semibold text-white" },
+  { head: "Website", cell: (p) => p.pioneer?.website || "—", className: "text-[#38BDF8]" },
+  { head: "Submitted by", cell: (p) => p.pioneer?.submittedBy?.name ?? "Deleted user" },
+  { head: "Date", cell: (p) => formatDate(p.createdAt), className: "text-gray-400" },
+  {
+    head: "Status",
+    cell: (p) => <StatusBadge status={p.status} label={p.status === "active" ? "Approved" : undefined} />,
+  },
+  { head: "Review", cell: (p) => review("pioneer", p) },
+];
 
-  const pioneerPendingCount = useMemo(() => {
-    return MOCK_PIONEER_SUBMISSIONS.filter((p) => p.status === "Pending").length;
-  }, []);
+const PRODUCTS: Column<ProductRow>[] = [
+  { head: "Product name", cell: (p) => p.name, className: "font-semibold text-white" },
+  { head: "Pioneer name", cell: (p) => p.pioneer?.name ?? p.manufacturerName ?? "—" },
+  { head: "Submitted by", cell: (p) => p.submittedBy?.name ?? "Deleted user" },
+  { head: "Date", cell: (p) => formatDate(p.createdAt), className: "text-gray-400" },
+  {
+    head: "Status",
+    cell: (p) => <StatusBadge status={p.status} label={p.status === "inactive" ? "Approved" : undefined} />,
+  },
+  { head: "Review", cell: (p) => review("product", p) },
+];
 
-  const productPendingCount = useMemo(() => {
-    return MOCK_PRODUCT_SUBMISSIONS.filter((p) => p.status === "Pending").length;
-  }, []);
+function PioneerSubmissions() {
+  const list = useList<PioneerRow>("/admin/pioneer", { submitted: "true" });
+  return <DataTable list={list} columns={PIONEERS} entity="submissions" />;
+}
+function ProductSubmissions() {
+  const list = useList<ProductRow>("/admin/product", { submitted: "true" });
+  return <DataTable list={list} columns={PRODUCTS} entity="submissions" />;
+}
 
-  // Pagination for currently active tab
-  const totalItems =
-    activeTab === "Missing Pioneers"
-      ? MOCK_PIONEER_SUBMISSIONS.length
-      : MOCK_PRODUCT_SUBMISSIONS.length;
-
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-
-  const paginatedPioneers = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return MOCK_PIONEER_SUBMISSIONS.slice(start, start + ITEMS_PER_PAGE);
-  }, [currentPage]);
-
-  const paginatedProducts = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return MOCK_PRODUCT_SUBMISSIONS.slice(start, start + ITEMS_PER_PAGE);
-  }, [currentPage]);
-
+function Submissions() {
+  const first = useSearchParams().get("tab") === "products" ? "products" : "pioneers";
+  const [tab, setTab] = useState<"pioneers" | "products">(first);
+  const tabs = [
+    {
+      value: "pioneers",
+      label: "Missing Pioneers",
+      count: useCount("/admin/pioneer", { submitted: "true", status: "pending" }),
+    },
+    {
+      value: "products",
+      label: "Missing Products",
+      count: useCount("/admin/product", { submitted: "true", status: "pending" }),
+    },
+  ] as const;
   return (
     <div className="w-full space-y-4">
-      {/* 1. Tabs */}
-      <SubmissionTabs
-        activeTab={activeTab}
-        onTabChange={(tab) => {
-          setActiveTab(tab);
-          setCurrentPage(1);
-        }}
-        pioneerPendingCount={pioneerPendingCount}
-        productPendingCount={productPendingCount}
-      />
-
-      {/* 2. Tables */}
-      {activeTab === "Missing Pioneers" ? (
-        <PioneerSubmissionsTable submissions={paginatedPioneers} />
-      ) : (
-        <ProductSubmissionsTable submissions={paginatedProducts} />
-      )}
-
-      {/* 3. Pagination */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={totalItems}
-        itemsPerPage={ITEMS_PER_PAGE}
-        onPageChange={setCurrentPage}
-        entityName={activeTab === "Missing Pioneers" ? "pioneer submissions" : "product submissions"}
-      />
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      {tab === "pioneers" ? <PioneerSubmissions /> : <ProductSubmissions />}
     </div>
+  );
+}
+
+export default function SubmissionsPage() {
+  return (
+    <Suspense>
+      <Submissions />
+    </Suspense>
   );
 }
